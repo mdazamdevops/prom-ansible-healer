@@ -1,0 +1,27 @@
+---
+- name: Full System Recovery
+  hosts: localhost
+  become: no
+  
+  tasks:
+    - name: Stop all QR Scanner containers
+      shell: |
+        docker ps -q --filter "name=qr-" | xargs -r docker stop
+        
+    - name: Remove stopped containers  
+      shell: |
+        docker ps -aq --filter "name=qr-" | xargs -r docker rm
+
+    - name: Restart QR Scanner stack
+      shell: |
+        cd {{ ansible_env.PWD }}/..
+        if [ -f docker-compose.yml ]; then
+          docker-compose down
+          docker-compose up -d
+        else
+          echo "docker-compose.yml not found"
+        fi
+
+    - name: Log recovery
+      debug:
+        msg: "Full recovery procedure completed"

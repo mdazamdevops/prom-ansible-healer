@@ -1,0 +1,33 @@
+---
+- name: Restart Failed Services
+  hosts: localhost
+  become: no
+  
+  tasks:
+    - name: Check if target service is specified
+      fail:
+        msg: "target_service variable must be specified"
+      when: target_service is not defined
+
+    - name: Log restart attempt
+      debug:
+        msg: "Attempting to restart {{ target_service }}"
+
+    - name: Restart Docker container
+      shell: |
+        if docker ps -a --format "{{.Names}}" | grep -q "{{ target_service }}"; then
+          echo "Restarting {{ target_service }}"
+          docker restart "{{ target_service }}"
+        else
+          echo "Container {{ target_service }} not found"
+          exit 1
+        fi
+      register: restart_result
+
+    - name: Wait for service to be ready
+      wait_for:
+        timeout: 30
+
+    - name: Log restart result
+      debug:
+        msg: "Service restart completed: {{ restart_result.stdout }}"

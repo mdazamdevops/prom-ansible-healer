@@ -1,0 +1,63 @@
+groups:
+  - name: qr_scanner_advanced_alerts
+    rules:
+      # Predictive failure detection
+      - alert: ServiceUnhealthy
+        expr: (rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+          category: reliability
+        annotations:
+          summary: "High error rate detected for {{ $labels.job }}"
+          description: "Error rate is {{ $value | humanizePercentage }} for the last 5 minutes"
+
+      # Disk space monitoring
+      - alert: DiskSpaceRunningLow
+        expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100 < 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Disk space is running low"
+          description: "Only {{ $value | humanizePercentage }} disk space remaining"
+
+      # Database performance monitoring
+      - alert: SlowDatabaseQueries
+        expr: histogram_quantile(0.95, rate(database_query_duration_seconds_bucket[5m])) > 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Database queries are slow"
+          description: "95th percentile query time is {{ $value }}s"
+
+      # Network connectivity issues
+      - alert: NetworkConnectivityIssues
+        expr: increase(network_connection_errors_total[5m]) > 10
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Network connectivity issues detected"
+          description: "{{ $value }} network errors in the last 5 minutes"
+
+      # QR Scanner specific metrics
+      - alert: QRScanFailureRateHigh
+        expr: (rate(qr_scans_total{status="failed"}[5m]) / rate(qr_scans_total[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High QR scan failure rate"
+          description: "{{ $value | humanizePercentage }} of QR scans are failing"
+
+      # Container resource exhaustion
+      - alert: ContainerMemoryExhaustion
+        expr: container_memory_usage_bytes / container_spec_memory_limit_bytes > 0.9
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Container {{ $labels.name }} is running out of memory"
+          description: "Memory usage is {{ $value | humanizePercentage }}"

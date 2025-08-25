@@ -1,0 +1,39 @@
+---
+- name: Scale Services for Performance
+  hosts: localhost
+  become: yes
+  vars:
+    scale_factor: 2
+    max_instances: 5
+
+  tasks:
+    - name: Get current container count
+      shell: docker ps --filter "name={{ item }}" --format "table {{.Names}}" | wc -l
+      register: current_count
+      loop:
+        - qr-backend
+        - qr-frontend
+
+    - name: Scale backend services
+      shell: |
+        current=$(docker ps --filter "name=qr-backend" -q | wc -l)
+        if [ $current -lt {{ max_instances }} ]; then
+          for i in $(seq 1 {{ scale_factor }}); do
+            docker run -d --name qr-backend-$i-$(date +%s) \
+              --network qr-app \
+              -e PORT=500$i \
+              qr-backend:latest
+          done
+        fi
+      when: "'qr-backend' in item"
+      loop: "{{ current_count.results }}"
+
+    - name: Update load balancer configuration
+      template:
+        src: nginx-lb.conf.j2
+        dest: /etc/nginx/conf.d/qr-lb.conf
+      notify: reload nginx
+
+    - name: Log scaling action
+      debug:
+        msg: "Scaled services due to high resource usage at {{ ansible_date_time.iso8601 }}"

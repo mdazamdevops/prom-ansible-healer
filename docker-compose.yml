@@ -1,19 +1,36 @@
 version: '3.8'
+
 services:
-  backend:
-    build: ./backend
+  qr-backend:
+    build:
+      context: ./backend
+    container_name: qr-backend
     ports:
       - "5000:5000"
     volumes:
       - ./backend:/app
+      - ./backend/database:/app/database
     environment:
-      - FLASK_ENV=development
-  frontend:
-    build: ./frontend
+      - FLASK_ENV=production
+      - FLASK_APP=app.py
+    restart: unless-stopped
+    networks:
+      - qr-app
+
+  qr-frontend:
+    build:
+      context: ./frontend
+    container_name: qr-frontend
     ports:
       - "3000:3000"
     volumes:
-      - ./frontend:/usr/src/app
-      - /usr/src/app/node_modules
+      - ./frontend:/app
+    restart: unless-stopped
+    networks:
+      - qr-app
     depends_on:
-      - backend
+      - qr-backend
+
+networks:
+  qr-app:
+    driver: bridge

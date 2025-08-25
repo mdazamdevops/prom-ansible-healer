@@ -1,0 +1,43 @@
+- name: Comprehensive Health Check
+  hosts: all
+  become: yes
+  gather_facts: yes
+
+  tasks:
+    - name: Check system resources
+      shell: |
+        echo "CPU Usage: $(top -bn1 | grep "Cpu(s)" | awk '{print $2}' | awk -F'%' '{print $1}')"
+        echo "Memory Usage: $(free | grep Mem | awk '{printf("%.2f%%"), $3/$2 * 100.0}')"
+        echo "Disk Usage: $(df -h / | awk 'NR==2{printf "%s", $5}')"
+      register: system_stats
+
+    - name: Display system stats
+      debug:
+        msg: "{{ system_stats.stdout_lines }}"
+
+    - name: Check Docker containers status
+      shell: docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+      register: container_status
+      ignore_errors: yes
+
+    - name: Display container status
+      debug:
+        msg: "{{ container_status.stdout_lines }}"
+
+    - name: Check service endpoints
+      uri:
+        url: "{{ item.url }}"
+        method: GET
+        timeout: 10
+      loop:
+        - { name: "QR Backend", url: "http://qr-backend:5000/health" }
+        - { name: "QR Frontend", url: "http://qr-frontend:3000" }
+        - { name: "Prometheus", url: "http://prometheus:9090/-/healthy" }
+        - { name: "Alertmanager", url: "http://alertmanager:9093/-/healthy" }
+      register: endpoint_checks
+      ignore_errors: yes
+
+    - name: Report endpoint status
+      debug:
+        msg: "{{ item.item.name }}: {{ 'UP' if item.status == 200 else 'DOWN (' + (item.status|string) + ')' }}"
+      loop: "{{ endpoint_checks.results }}"

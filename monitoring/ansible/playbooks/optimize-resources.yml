@@ -1,0 +1,20 @@
+---
+- name: Optimize System Resources
+  hosts: localhost
+  become: yes
+  
+  tasks:
+    - name: Clean Docker system
+      shell: |
+        docker system prune -f
+        docker volume prune -f
+        docker network prune -f
+
+    - name: Clear system caches
+      shell: |
+        sync
+        echo 3 > /proc/sys/vm/drop_caches
+
+    - name: Log optimization
+      debug:
+        msg: "Resource optimization completed"

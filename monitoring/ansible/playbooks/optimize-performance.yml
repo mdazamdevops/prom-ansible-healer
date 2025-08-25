@@ -1,0 +1,33 @@
+- name: Optimize Application Performance
+  hosts: all
+  become: yes
+  
+  tasks:
+    - name: Clear application caches
+      shell: |
+        # Clear Redis cache if exists
+        docker exec redis redis-cli FLUSHALL || true
+        # Clear application temp files
+        docker exec qr-backend rm -rf /tmp/* || true
+        # Clear logs older than 7 days
+        find /var/log -name "*.log" -mtime +7 -delete || true
+
+    - name: Optimize Docker containers
+      shell: |
+        # Restart containers with optimized settings
+        docker update --memory=512m --cpus=1.5 qr-backend
+        docker update --memory=256m --cpus=1.0 qr-frontend
+
+    - name: Clean up unused Docker resources
+      shell: |
+        docker image prune -f
+        docker volume prune -f
+        docker network prune -f
+
+    - name: Restart services for optimization
+      shell: |
+        docker restart qr-backend qr-frontend
+        
+    - name: Log optimization completion
+      debug:
+        msg: "Performance optimization completed at {{ ansible_date_time.iso8601 }}"

@@ -1,0 +1,70 @@
+- name: Recover Database Connections
+  hosts: localhost
+  become: yes
+  
+  tasks:
+    - name: Check database container status
+      shell: docker ps --filter "name=db" --format "{{.Status}}"
+      register: db_status
+      ignore_errors: yes
+
+    - name: Restart database container if needed
+      shell: docker restart qr-database
+      when: "'Up' not in db_status.stdout"
+      ignore_errors: yes
+
+    - name: Wait for database to be ready
+      wait_for:
+        host: qr-database
+        port: 5432
+        timeout: 60
+      ignore_errors: yes
+
+    - name: Test database connectivity
+      shell: |
+        docker exec qr-backend python -c "
+        import sqlite3
+        try:
+            conn = sqlite3.connect('/app/database/qr_history.db')
+            conn.execute('SELECT 1')
+            print('Database connection successful')
+            conn.close()
+        except Exception as e:
+            print(f'Database error: {e}')
+            exit(1)
+        "
+      register: db_test
+      ignore_errors: yes
+
+    - name: Recreate database if corrupted
+      shell: |
+        docker exec qr-backend python -c "
+        import sqlite3
+        import os
+        db_path = '/app/database/qr_history.db'
+        if os.path.exists(db_path):
+            os.rename(db_path, db_path + '.backup')
+        
+        # Recreate database schema
+        conn = sqlite3.connect(db_path)
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS qr_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                content TEXT NOT NULL,
+                qr_type TEXT NOT NULL,
+                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                file_path TEXT
+            )
+        ''')
+        conn.commit()
+        conn.close()
+        print('Database recreated successfully')
+        "
+      when: db_test.rc != 0
+
+    - name: Restart backend service
+      shell: docker restart qr-backend
+      
+    - name: Log database recovery
+      debug:
+        msg: "Database recovery completed at {{ ansible_date_time.iso8601 }}"
